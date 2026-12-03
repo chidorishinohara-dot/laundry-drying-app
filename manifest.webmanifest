@@ -1,15 +1,15 @@
 {
   "name": "晒衣助手",
   "short_name": "晒衣助手",
-  "start_url": "./index.html",
+  "description": "基于水汽压差与干燥预算估算阳台干透时长与最佳晾晒时段。",
+  "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f4ee",
-  "theme_color": "#f6f4ee",
-  "lang": "zh-CN",
+  "background_color": "#e8f1fb",
+  "theme_color": "#e8f1fb",
   "icons": [
     {
       "src": "icon.svg",
-      "sizes": "192x192",
+      "sizes": "any",
       "type": "image/svg+xml"
     }
   ]

@@ -1,46 +1,52 @@
 # 晒衣助手 · Laundry Drying App
 
-> 一个零构建依赖的移动端轻量 PWA，基于 Open-Meteo 逐小时天气预报与空气水汽压差（VPD），为有顶棚、通风的阳台筛选最适合的晾晒时段。
+> 一个零构建依赖的移动端轻量 PWA，基于 Open-Meteo 逐小时天气预报与“干燥预算”模型，直接估算有顶棚、通风阳台的**预计干透时间**与**最佳挂出窗口**。
 
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square)](#项目结构)
 [![PWA Ready](https://img.shields.io/badge/PWA-installable-0969da?style=flat-square)](#快速开始)
-[![Tests](https://img.shields.io/badge/tests-19%20passing-2ea44f?style=flat-square)](#测试)
+[![Tests](https://img.shields.io/badge/tests-25%20passing-2ea44f?style=flat-square)](#测试)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
 
-**在线预览**：https://chidorishinohara-dot.github.io/laundry-drying-app/
+**在线预览**：https://chidorishinohara-dot.github.io/laundry-drying-app/ （离线或接口不可达时自动展示内置示例天气，也支持访问 `?demo=1` 直接预览）
 
 ---
 
 ## 界面预览
 
 <p align="center">
-  <img src="./assets/preview-mobile.png" alt="晒衣助手移动端界面预览" width="320" />
+  <img src="./assets/preview-mobile.png" alt="首页：干透时长与最佳挂出时段" width="290" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="./assets/preview-7day.png" alt="未来 7 天晾晒对比与本周最佳" width="290" />
 </p>
 
 ## 核心特性
 
-- **水汽压差（VPD）干燥力评估**：仅用空气温湿度计算连续单调的干燥潜力分数 `100 × VPD / (1 + VPD)`，避免昼夜突变或指标重复计分。
-- **独立风险拦截**：针对有顶棚、通风的阳台场景，普通降水与高降雨概率仅提示防飘雨，雷暴、冻雨雪、冰点（≤ 0℃）和强风（≥ 30 km/h 或阵风 ≥ 40 km/h）直接暂停推荐。
-- **逐小时与 7 天窗口规划**：按日历日自动合并连续可晾时段，展示未来 3 个优先窗口、24 小时趋势与 7 天对比。
-- **两级离线/容错兜底**：实时请求 Open-Meteo 失败后，依次回退至同域快照 `weather-fallback.json`（可选通过 GitHub Actions 生成）与浏览器 `localStorage` 缓存，并标注数据来源与时效。
-- **纯静态零依赖**：原生 HTML / CSS / JavaScript + Service Worker，适配 iPhone Safari 主屏幕安装，无需打包即可部署到 GitHub Pages。
+- **直接估算干透时间**：按衣物厚度提供三档切换（`薄衣 · T恤` / `日常 · 卫衣牛仔` / `厚件 · 床单毛巾`），直接给出预计耗时区间与预计干透时刻。
+- **洗衣时机对比**：自动对比「现在挂」「近两天最快」「本周最推荐」，阴冷高湿天气直接提示改期或使用烘干机。
+- **24 小时速度条 + 7 天排期**：逐小时以进度条直观呈现干燥速率，7 天视图自动标出「本周最佳」洗衣日。
+- **可选一键阳台校准**：内置三档阳台通风系数（`0.75×` / `1.0×` / `1.3×`），仅保存于本地浏览器，不强迫手动记录。
+- **永不白屏的容错兜底**：依次尝试 Open-Meteo 实时预报 → 同域快照 → 本地缓存 → 内置 7 天示例天气，保证任何网络环境下都能正常打开演示。
 
-## 模型原理简述
+## “干燥预算”模型原理
 
-| 指标 / 规则 | 计算方式或阈值 | 说明 |
+将湿衣物需要蒸发的水分视为一笔固定的干燥预算 $W$（随衣物厚度变化），从挂出时刻起逐小时累加天气带来的等效蒸发量，直至累计达到 $W$：
+
+$$\text{每小时等效蒸发} = k \times \text{VPD}(T, RH) \times f(\text{风速})$$
+
+| 要素 | 规则 / 默认值 | 说明 |
 | --- | --- | --- |
-| 空气水汽压差（VPD） | $e_s(T) \times (1 - RH/100)$ | 衡量空气吸湿潜力，单位 kPa |
-| 显示分数（0–100） | $100 \times \text{VPD} / (1 + \text{VPD})$ | 相对比较刻度，非干透概率 |
-| 推荐 / 较强分档 | `≥ 0.6 kPa` 推荐，`≥ 1.2 kPa` 较强 | 可在 `drying-model.js` 的 `POLICY` 中调整 |
-| 风险拦截（Veto） | 雷暴 / 冻雨雪 / `T ≤ 0℃` / 风 `≥ 30` 或阵风 `≥ 40 km/h` | 与分数解耦，不破坏连续性 |
+| 水汽压差（VPD） | $e_s(T) \times (1 - RH/100)$ | 衡量空气吸湿潜力（kPa） |
+| 风速增益 $f(\text{风速})$ | $1 + 0.35 \times \min(v, 25) / 25$ | 有顶棚阳台按折减风速平滑增益（`1.0×`–`1.35×`） |
+| 衣物预算 $W$ | 薄衣 `3.4` / 日常 `5.8` / 厚件 `9.0` | 以 ±20% 浮动给出干透耗时区间 |
+| 风险拦截（Veto） | 雷暴 / 冻雨雪 / `T ≤ 0℃` / 风 `≥ 30` 或阵风 `≥ 40 km/h` | 该小时蒸发计 0 并暂停推荐；普通降雨仅提示挂内侧 |
 
-更多建模依据、边界条件与取舍详见 [`MODEL-RESEARCH.md`](./MODEL-RESEARCH.md)。
+更多历史模型调研与演进记录见 [`MODEL-RESEARCH.md`](./MODEL-RESEARCH.md)。
 
 ## 快速开始
 
 ### 本地预览
 
-任意静态文件服务器均可直接运行（需要 HTTP 环境以启用 Service Worker）：
+任意静态文件服务器均可直接运行：
 
 ```bash
 git clone https://github.com/chidorishinohara-dot/laundry-drying-app.git
@@ -52,11 +58,11 @@ npx serve .
 python -m http.server 8080
 ```
 
-浏览器访问 `http://localhost:8080` 即可预览。
+浏览器打开 `http://localhost:8080`（或 `http://localhost:8080/?demo=1` 查看内置示例数据）。
 
 ### 自定义地点
 
-默认使用示例坐标，打开 [`app.js`](./app.js) 修改顶部的 `LOCATION` 即可切换为你的目标位置：
+打开 [`app.js`](./app.js) 修改顶部的 `LOCATION` 即可切换为目标城市的经纬度：
 
 ```js
 const LOCATION = Object.freeze({
@@ -70,19 +76,19 @@ const LOCATION = Object.freeze({
 
 ```text
 .
-├── index.html             # 页面骨架与移动端 PWA 元信息
-├── styles.css             # 暖色毛玻璃风格移动端样式
-├── drying-model.js        # 纯函数干燥力模型与时段合并算法
-├── app.js                 # Open-Meteo 数据层与两级缓存兜底
-├── ui.js                  # 视图渲染与标签页交互
+├── index.html             # 页面结构与移动端 PWA 元信息
+├── styles.css             # 清爽晨空浅色高对比度样式
+├── drying-model.js        # VPD + 干燥预算模型、最优时机与 7 天排序
+├── app.js                 # Open-Meteo 数据层、缓存与内置示例天气兜底
+├── ui.js                  # 衣物档位切换、视图渲染与本地校准
 ├── sw.js                  # Service Worker 离线壳缓存
 ├── manifest.webmanifest   # PWA 安装清单
 ├── tests/
-│   └── drying.test.cjs    # Node 内置测试套件（19 项单测）
+│   └── drying.test.cjs    # Node 内置测试套件（25 项单测）
 ├── .github/
 │   ├── scripts/           # 备用天气快照抓取脚本
 │   └── workflows/         # 手动触发的备用快照刷新工作流
-├── MODEL-RESEARCH.md      # 干燥模型文献调研与边界说明
+├── MODEL-RESEARCH.md      # 模型演进与文献调研笔记
 └── LICENSE                # MIT 协议
 ```
 
@@ -93,8 +99,6 @@ const LOCATION = Object.freeze({
 ```bash
 node --test tests/drying.test.cjs
 ```
-
-测试覆盖分数单调连续性、风险独立拦截、缺测保护、跨日与残余小时切分、时间区间对齐以及备用快照过期校验。
 
 ## 数据来源与许可
 
