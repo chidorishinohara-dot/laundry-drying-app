@@ -24,23 +24,60 @@ const state = {
   weather: null,
   lastLoadedAt: null,
   loading: false,
+  forceDemo: false,
+  location: WeatherProvider.loadLocation(),
   garment: M.GARMENTS[savedGarment] ? savedGarment : "regular",
   factor: M.clampFactor(Number.isFinite(savedFactor) && savedFactor > 0 ? savedFactor : 1)
 };
 
 const els = Object.fromEntries([
-  "refreshButton", "sourcePill", "durationRing", "durationValue", "durationUnit",
-  "statusTag", "mainAdvice", "summaryText", "conditions", "windowList",
-  "dailyList", "dailyGarmentHint", "hourlyList", "currentText", "sourceText",
-  "locationLabel", "updatedAt", "humidityMetric", "windMetric", "rainMetric",
-  "tempMetric", "factorBadge"
+  "refreshButton", "sourcePill", "locationButton", "locationDrawer", "gpsButton",
+  "citySearchForm", "citySearchInput", "cityResults", "demoBanner", "exitDemoButton",
+  "errorBanner", "errorMessage", "retryLiveButton", "tryDemoButton",
+  "durationRing", "durationValue", "durationUnit", "statusTag", "mainAdvice",
+  "summaryText", "conditions", "windowList", "dailyList", "dailyGarmentHint",
+  "hourlyList", "currentText", "sourceText", "locationLabel", "updatedAt",
+  "humidityMetric", "windMetric", "rainMetric", "tempMetric", "factorBadge"
 ].map((id) => [id, document.getElementById(id)]));
 
 const num = (value, digits = 0) => Number.isFinite(value) ? value.toFixed(digits) : "--";
-const fmt = (date, options) => new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", ...options }).format(date);
+
+function activeTimezone() {
+  return state.weather?.timezone || "Asia/Shanghai";
+}
+
+function activeOffsetSeconds() {
+  return Number.isFinite(state.weather?.utcOffsetSeconds) ? state.weather.utcOffsetSeconds : 8 * 3600;
+}
+
+function fmt(date, options) {
+  try {
+    return new Intl.DateTimeFormat("zh-CN", { timeZone: activeTimezone(), ...options }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", ...options }).format(date);
+  }
+}
+
 const fmtHour = (date) => fmt(date, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const fmtDay = (date) => fmt(date, { weekday: "short", month: "numeric", day: "numeric" });
 const fmtDateTime = (date) => fmt(date, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function distanceKm(from, to) {
+  if (![from?.latitude, from?.longitude, to?.latitude, to?.longitude].every(Number.isFinite)) return null;
+  const rad = (v) => v * Math.PI / 180;
+  const a = Math.sin(rad(to.latitude - from.latitude) / 2) ** 2 +
+    Math.cos(rad(from.latitude)) * Math.cos(rad(to.latitude)) *
+    Math.sin(rad(to.longitude - from.longitude) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
+function formatLocationLabel(loc) {
+  if (!loc) return "📍 选择位置 ▾";
+  if (loc.source === "gps") {
+    return `📍 当前定位 (${loc.latitude.toFixed(2)}°, ${loc.longitude.toFixed(2)}°) ▾`;
+  }
+  return `📍 ${loc.name} ▾`;
+}
 
 function roundHalf(h) {
   return Math.max(0.5, Math.round(h * 2) / 2);
@@ -64,13 +101,15 @@ function formatRangeText(est) {
 
 function formatFinishLabel(est, now) {
   if (!est || !est.expectedEnd) return "";
-  const sameDay = M.dayKey(est.expectedEnd) === M.dayKey(new Date(now));
+  const offset = activeOffsetSeconds();
+  const sameDay = M.dayKey(est.expectedEnd, offset) === M.dayKey(new Date(now), offset);
   return `${sameDay ? "今天 " : "次日 "}${fmtHour(est.expectedEnd)}`;
 }
 
 function formatStartLabel(date, now) {
-  const diffDays = Math.round((Date.parse(M.dayKey(date) + "T00:00:00+08:00") -
-    Date.parse(M.dayKey(new Date(now)) + "T00:00:00+08:00")) / (24 * M.HOUR));
+  const offset = activeOffsetSeconds();
+  const diffDays = Math.round((Date.parse(M.dayKey(date, offset) + "T00:00:00Z") -
+    Date.parse(M.dayKey(new Date(now), offset) + "T00:00:00Z")) / (24 * M.HOUR));
   const prefix = diffDays === 0 ? "今天" : diffDays === 1 ? "明天" : fmtDay(date);
   return `${prefix} ${fmtHour(date)}`;
 }
@@ -97,7 +136,7 @@ function statusMeta(est) {
   return { tag: "建议烘干", cls: "bad", ringColor: "var(--red)", pct: Math.max(15, est.progress) };
 }
 
-function renderHero(nowEst, bestResult, current, now) {
+function renderHero(nowEst, bestResult, current, now, gridLine) {
   const meta = statusMeta(nowEst);
   els.statusTag.textContent = meta.tag;
   els.statusTag.className = `status-tag ${meta.cls}`;
@@ -150,13 +189,15 @@ function renderHero(nowEst, bestResult, current, now) {
   els.conditions.innerHTML = `
     <div class="fact-row"><span>最佳挂出</span><strong>${bestText}</strong></div>
     <div class="fact-row"><span>当前天气</span><strong>${weatherLine}</strong></div>
-    <div class="fact-row"><span>降雨风险</span><strong>${rainLine}</strong></div>`;
+    <div class="fact-row"><span>降雨风险</span><strong>${rainLine}</strong></div>
+    <div class="fact-row"><span>数据网格</span><strong>${gridLine}</strong></div>`;
 }
 
 function render() {
   if (!state.weather) return;
   const now = Date.now();
-  const { current, source } = state.weather;
+  const { current, source, grid, location: weatherLoc } = state.weather;
+  const activeLoc = weatherLoc || state.location;
   const hours = state.weather.hours.filter((hour) => hour.end.getTime() > now).map(M.assessHour);
   if (!hours.length) return;
 
@@ -165,21 +206,34 @@ function render() {
   const assessedFirst = currentAssessment(first, freshCurrent, now);
   if (first && assessedFirst) hours[hours.indexOf(first)] = assessedFirst;
 
-  const opts = { garment: state.garment, k: state.factor };
+  const offsetSec = activeOffsetSeconds();
+  const opts = { garment: state.garment, k: state.factor, utcOffsetSeconds: offsetSec };
   const bestResult = M.findBestStart(hours, { ...opts, now });
   const days = M.summarizeDays(hours, { ...opts, now });
   const weekBest = days.find((d) => d.isBestOfWeek);
 
-  renderHero(bestResult.nowEstimate, bestResult, freshCurrent || assessedFirst, now);
-
-  // Source pill
+  const dist = distanceKm(activeLoc, grid);
+  const distText = dist == null ? "" : `距目标 ${dist.toFixed(1)} km`;
   const isDemo = source?.kind === "demo";
+
+  let gridLine = "内置模拟数据（非实时预报）";
+  if (source?.kind === "live") {
+    gridLine = `Open-Meteo 实时网格（${distText ? `${distText} · ` : ""}${fmtHour(new Date(state.lastLoadedAt))}）`;
+  } else if (source?.kind === "site-fallback" || source?.kind === "browser-cache") {
+    gridLine = `Open-Meteo 缓存快照（${distText ? `${distText} · ` : ""}${fmtDateTime(new Date(source.generatedAt))}）`;
+  }
+
+  renderHero(bestResult.nowEstimate, bestResult, freshCurrent || assessedFirst, now, gridLine);
+
+  els.locationButton.textContent = formatLocationLabel(activeLoc);
+  els.demoBanner.hidden = !isDemo;
+
   els.sourcePill.className = isDemo ? "source-pill demo" : "source-pill";
   els.sourcePill.textContent = isDemo
-    ? "示例天气"
+    ? "模拟演示"
     : source?.kind === "live"
       ? "实时预报"
-      : "备用快照";
+      : "缓存快照";
 
   // Timing comparison cards
   const cards = [];
@@ -252,22 +306,48 @@ function render() {
 
   // Current metrics tab
   const reading = freshCurrent || assessedFirst;
-  els.updatedAt.textContent = isDemo ? "示例数据" : `更新于 ${fmtDateTime(new Date(state.lastLoadedAt))}`;
+  const targetCoord = `${activeLoc.latitude.toFixed(2)}°, ${activeLoc.longitude.toFixed(2)}°`;
+  const gridCoord = [grid?.latitude, grid?.longitude].every(Number.isFinite)
+    ? `${grid.latitude.toFixed(2)}°, ${grid.longitude.toFixed(2)}°`
+    : "--";
+  els.updatedAt.textContent = isDemo ? "模拟演示" : `更新于 ${fmtDateTime(new Date(state.lastLoadedAt))}`;
   els.tempMetric.textContent = `${num(reading?.temperature, 1)}℃`;
   els.humidityMetric.textContent = `${num(reading?.humidity)}%`;
   els.windMetric.textContent = `${num(reading?.wind, 1)} km/h`;
   els.rainMetric.textContent = `${num(reading?.precipitation, 2)} mm`;
-  els.currentText.textContent = `当前空气水汽压差（VPD）为 ${num(assessedFirst?.vpd, 2)} kPa，每小时等效干燥速率约 ${num(M.hourlyEvaporation(assessedFirst, state.factor), 2)} 单位。`;
+  els.currentText.textContent = isDemo
+    ? `当前为内置模拟数据（VPD ${num(assessedFirst?.vpd, 2)} kPa），仅用于界面演示，请点击上方「切换实时天气」获取真实预报。`
+    : `当前 VPD ${num(assessedFirst?.vpd, 2)} kPa · 目标坐标 ${targetCoord} · Open-Meteo 最近网格中心 ${gridCoord}${dist == null ? "" : `（相距 ${dist.toFixed(1)} km）`}。`;
 
   // Calibration & source tab
   els.factorBadge.textContent = `系数 ${state.factor.toFixed(2)}×`;
   els.sourceText.textContent = isDemo
-    ? "当前展示内置示例天气（点击右上角刷新可重新获取 Open-Meteo 实时预报）"
-    : source?.kind === "live"
-      ? `Open-Meteo 实时预报 · ${fmtDateTime(new Date(state.lastLoadedAt))} 获取`
-      : `备用天气快照 · ${fmtDateTime(new Date(source.generatedAt))} 生成`;
+    ? `当前为模拟演示模式（目标位置：${activeLoc.name} ${targetCoord}）。`
+    : `数据源：Open-Meteo Forecast API（${activeLoc.name} ${targetCoord} → 网格 ${gridCoord}${dist == null ? "" : `，距目标 ${dist.toFixed(1)} km`} · ${source?.kind === "live" ? "实时获取" : "本地缓存"}）。`;
 
   syncControls();
+}
+
+function renderEmptyError(error) {
+  els.sourcePill.className = "source-pill";
+  els.sourcePill.textContent = "连接失败";
+  els.demoBanner.hidden = true;
+  els.errorBanner.hidden = false;
+  els.errorMessage.textContent = error.message || "无法获取实时天气";
+
+  if (!state.weather) {
+    els.statusTag.textContent = "暂未连上";
+    els.statusTag.className = "status-tag bad";
+    els.durationRing.style.background = "conic-gradient(var(--red) 36deg, #e2e8f0 0deg)";
+    els.durationValue.textContent = "--";
+    els.durationUnit.textContent = "等待天气";
+    els.mainAdvice.textContent = "暂时无法获取实时天气";
+    els.summaryText.textContent = "未编造假天气覆盖页面。请检查网络后重试，或点击上方「先看模拟演示」预览界面。";
+    els.conditions.innerHTML = "";
+    els.windowList.innerHTML = '<p class="muted">等待获取实时天气数据。</p>';
+    els.dailyList.innerHTML = '<p class="muted">等待获取 7 天预报。</p>';
+    els.hourlyList.innerHTML = "";
+  }
 }
 
 function syncControls() {
@@ -280,6 +360,33 @@ function syncControls() {
     const val = Number(btn.dataset.factor);
     btn.classList.toggle("active", Math.abs(val - state.factor) < 0.05);
   });
+  document.querySelectorAll(".city-chip").forEach((btn) => {
+    const active = state.location?.name?.startsWith(btn.dataset.city) && state.location.source !== "gps";
+    btn.classList.toggle("active", Boolean(active));
+  });
+}
+
+function setDrawerOpen(open) {
+  els.locationDrawer.hidden = !open;
+  els.locationButton.setAttribute("aria-expanded", String(open));
+}
+
+function selectLocation(loc) {
+  state.location = WeatherProvider.saveLocation(loc);
+  state.forceDemo = false;
+  els.cityResults.innerHTML = "";
+  setDrawerOpen(false);
+  els.locationButton.textContent = formatLocationLabel(state.location);
+  syncControls();
+  load();
+}
+
+function showCityStatus(text, isError = false) {
+  els.cityResults.innerHTML = "";
+  const p = document.createElement("p");
+  p.className = isError ? "city-status error" : "city-status";
+  p.textContent = text;
+  els.cityResults.appendChild(p);
 }
 
 async function load() {
@@ -287,10 +394,18 @@ async function load() {
   state.loading = true;
   els.refreshButton.disabled = true;
   els.refreshButton.classList.add("spinning");
+  els.locationButton.textContent = formatLocationLabel(state.location);
+  syncControls();
   try {
-    state.weather = await WeatherProvider.fetchWeather();
+    state.weather = await WeatherProvider.fetchWeather({
+      location: state.location,
+      forceDemo: state.forceDemo
+    });
     state.lastLoadedAt = Date.now();
+    els.errorBanner.hidden = true;
     render();
+  } catch (error) {
+    renderEmptyError(error);
   } finally {
     state.loading = false;
     els.refreshButton.disabled = false;
@@ -299,6 +414,80 @@ async function load() {
 }
 
 els.refreshButton.addEventListener("click", load);
+
+els.locationButton.addEventListener("click", () => {
+  setDrawerOpen(els.locationDrawer.hidden);
+});
+
+els.gpsButton.addEventListener("click", async () => {
+  els.gpsButton.disabled = true;
+  showCityStatus("正在请求浏览器定位权限…");
+  try {
+    const loc = await WeatherProvider.requestCurrentPosition();
+    selectLocation(loc);
+  } catch (error) {
+    showCityStatus(error.message, true);
+  } finally {
+    els.gpsButton.disabled = false;
+  }
+});
+
+els.citySearchForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const query = els.citySearchInput.value.trim();
+  if (!query) return;
+  showCityStatus("正在搜索城市…");
+  try {
+    const results = await WeatherProvider.searchCities(query);
+    els.cityResults.innerHTML = "";
+    if (!results.length) {
+      showCityStatus("未找到匹配城市，请尝试输入完整城市名或拼音。", true);
+      return;
+    }
+    for (const item of results) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "city-result-btn";
+      const label = document.createElement("strong");
+      label.textContent = item.name;
+      const coords = document.createElement("span");
+      coords.textContent = `${item.latitude.toFixed(2)}°, ${item.longitude.toFixed(2)}°`;
+      btn.appendChild(label);
+      btn.appendChild(coords);
+      btn.addEventListener("click", () => selectLocation(item));
+      els.cityResults.appendChild(btn);
+    }
+  } catch (error) {
+    showCityStatus(error.message || "城市搜索失败，请稍后重试。", true);
+  }
+});
+
+document.querySelectorAll(".city-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const found = WeatherProvider.PRESET_CITIES.find((c) => c.name === btn.dataset.city);
+    if (found) selectLocation(found);
+  });
+});
+
+els.retryLiveButton.addEventListener("click", () => {
+  state.forceDemo = false;
+  load();
+});
+
+els.tryDemoButton.addEventListener("click", () => {
+  state.forceDemo = true;
+  load();
+});
+
+els.exitDemoButton.addEventListener("click", () => {
+  state.forceDemo = false;
+  if (typeof history?.replaceState === "function" && location.search.includes("demo=1")) {
+    const url = new URL(location.href);
+    url.searchParams.delete("demo");
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  load();
+});
 
 document.querySelectorAll(".garment-pill").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -339,6 +528,6 @@ document.addEventListener("visibilitychange", () => {
 });
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=20").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=21").catch(() => {});
   });
 }

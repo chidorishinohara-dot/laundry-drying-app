@@ -255,3 +255,45 @@ test('eight requested days supply the final interval but display only seven loca
   assert.equal(url.searchParams.get('forecast_days'), '8');
   assert.doesNotMatch(url.searchParams.get('hourly'), /et0|radiation/);
 });
+
+test('forecastUrl encodes custom coordinates and timezone=auto', () => {
+  const url = P.forecastUrl({ name: 'Test', latitude: 35.68, longitude: 139.69, timezone: 'auto' });
+  assert.equal(url.searchParams.get('latitude'), '35.68');
+  assert.equal(url.searchParams.get('longitude'), '139.69');
+  assert.equal(url.searchParams.get('timezone'), 'auto');
+});
+
+test('geocodeUrl targets Open-Meteo geocoding API with query', () => {
+  const url = P.geocodeUrl('北京');
+  assert.equal(url.hostname, 'geocoding-api.open-meteo.com');
+  assert.equal(url.searchParams.get('name'), '北京');
+  assert.equal(url.searchParams.get('language'), 'zh');
+});
+
+test('fetchWeather rejects when live network fails instead of fabricating demo weather', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('network down'); };
+  try {
+    await assert.rejects(
+      () => P.fetchWeather({ location: { name: 'Test', latitude: 35.68, longitude: 139.69 } }),
+      /无法获取 Open-Meteo 实时天气/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchWeather returns demo source only when forceDemo is explicitly requested', async () => {
+  const res = await P.fetchWeather({ forceDemo: true });
+  assert.equal(res.source.kind, 'demo');
+  assert.equal(M.groupByDay(res.hours).size, 7);
+});
+
+test('parseWeather honors utc_offset_seconds for local midnight boundaries', () => {
+  const utcPayload = { ...payload(200), utc_offset_seconds: 0, timezone: 'UTC' };
+  const utcStart = Date.parse('2026-11-07T00:00:00Z');
+  const data = P.parseWeather(utcPayload, utcStart);
+  assert.equal(data.utcOffsetSeconds, 0);
+  assert.equal(data.timezone, 'UTC');
+  assert.equal(M.groupByDay(data.hours, data.utcOffsetSeconds).size, 7);
+});

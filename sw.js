@@ -1,11 +1,11 @@
-const CACHE_NAME = "laundry-drying-app-v20";
+const CACHE_NAME = "laundry-drying-app-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20",
-  "./app.js?v=20",
-  "./drying-model.js?v=20",
-  "./ui.js?v=20",
+  "./styles.css?v=21",
+  "./app.js?v=21",
+  "./drying-model.js?v=21",
+  "./ui.js?v=21",
   "./manifest.webmanifest",
   "./icon.svg"
 ];

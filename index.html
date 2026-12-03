@@ -11,7 +11,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.svg">
-    <link rel="stylesheet" href="styles.css?v=20">
+    <link rel="stylesheet" href="styles.css?v=21">
   </head>
   <body>
     <main class="app-shell">
@@ -22,6 +22,41 @@
             <span class="source-pill" id="sourcePill">读取中</span>
           </div>
           <button class="icon-button" id="refreshButton" type="button" aria-label="刷新天气">↻</button>
+        </div>
+
+        <div class="location-bar">
+          <button class="location-button" id="locationButton" type="button" aria-expanded="false" aria-controls="locationDrawer">
+            📍 上海（默认） ▾
+          </button>
+        </div>
+
+        <div class="location-drawer" id="locationDrawer" hidden>
+          <button class="gps-button" id="gpsButton" type="button">📍 使用当前实时定位</button>
+          <form class="city-search-row" id="citySearchForm">
+            <input id="citySearchInput" type="search" placeholder="搜索城市，如 深圳、南京、东京" aria-label="搜索城市">
+            <button class="city-search-submit" type="submit">搜索</button>
+          </form>
+          <div class="city-chips" role="group" aria-label="常用城市">
+            <button class="city-chip" type="button" data-city="上海">上海</button>
+            <button class="city-chip" type="button" data-city="北京">北京</button>
+            <button class="city-chip" type="button" data-city="广州">广州</button>
+            <button class="city-chip" type="button" data-city="成都">成都</button>
+          </div>
+          <div class="city-results" id="cityResults"></div>
+          <p class="privacy-note">仅将所选坐标发往 Open-Meteo 获取最近数值预报网格，不上传第三方服务器。</p>
+        </div>
+
+        <div class="notice-banner demo-banner" id="demoBanner" hidden>
+          <span>当前为内置模拟天气（非实时预报），仅用于界面演示</span>
+          <button class="banner-btn" id="exitDemoButton" type="button">切换实时天气</button>
+        </div>
+
+        <div class="notice-banner error-banner" id="errorBanner" hidden>
+          <span id="errorMessage">无法获取实时天气</span>
+          <div class="banner-actions">
+            <button class="banner-btn" id="retryLiveButton" type="button">重试实时天气</button>
+            <button class="banner-btn secondary" id="tryDemoButton" type="button">先看模拟演示</button>
+          </div>
         </div>
 
         <div class="garment-bar" role="radiogroup" aria-label="选择衣物厚度">
@@ -132,8 +167,8 @@
       </section>
     </main>
 
-    <script src="drying-model.js?v=20" defer></script>
-    <script src="app.js?v=20" defer></script>
-    <script src="ui.js?v=20" defer></script>
+    <script src="drying-model.js?v=21" defer></script>
+    <script src="app.js?v=21" defer></script>
+    <script src="ui.js?v=21" defer></script>
   </body>
 </html>

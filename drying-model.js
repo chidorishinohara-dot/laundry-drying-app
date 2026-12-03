@@ -28,8 +28,8 @@
 
   const finite = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
   const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-  const dayKey = (date) => new Date(date.getTime() + 8 * HOUR).toISOString().slice(0, 10);
-  const localHour = (date) => new Date(date.getTime() + 8 * HOUR).getUTCHours();
+  const dayKey = (date, offsetSec = 8 * 3600) => new Date(date.getTime() + offsetSec * 1000).toISOString().slice(0, 10);
+  const localHour = (date, offsetSec = 8 * 3600) => new Date(date.getTime() + offsetSec * 1000).getUTCHours();
 
   function airDeficit(temp, rh) {
     if (!finite(temp, -60, 60) || !finite(rh, 0, 100)) return null;
@@ -168,7 +168,8 @@
       ? (slowEnd - startMs) / HOUR
       : (expectedHours !== null ? expectedHours * (1 + band * 1.15) : null);
 
-    const sameDay = expectedEnd !== null && dayKey(new Date(startMs)) === dayKey(new Date(expectedEnd));
+    const offsetSec = Number.isFinite(options.utcOffsetSeconds) ? options.utcOffsetSeconds : 8 * 3600;
+    const sameDay = expectedEnd !== null && dayKey(new Date(startMs), offsetSec) === dayKey(new Date(expectedEnd), offsetSec);
     let status = "dryer";
     let className = "bad";
     if (blockedNow) {
@@ -210,6 +211,7 @@
   function findBestStart(hours, options = {}) {
     const sorted = [...hours].sort((a, b) => a.date - b.date);
     const now = Number.isFinite(options.now) ? options.now : Date.now();
+    const offsetSec = Number.isFinite(options.utcOffsetSeconds) ? options.utcOffsetSeconds : 8 * 3600;
     const horizonMs = now + (options.horizonHours ?? 48) * HOUR;
     const nowEstimate = estimateDryTime(sorted, { ...options, startMs: now });
 
@@ -217,7 +219,7 @@
     for (const hour of sorted) {
       const t = hour.date.getTime();
       if (t <= now || t >= horizonMs) continue;
-      const h = localHour(hour.date);
+      const h = localHour(hour.date, offsetSec);
       if (h < 7 || h > 19) continue;
       candidates.push(estimateDryTime(sorted, { ...options, startMs: t }));
     }
@@ -238,7 +240,8 @@
 
   function summarizeDays(hours, options = {}) {
     const now = Number.isFinite(options.now) ? options.now : Date.now();
-    const days = [...groupByDay(hours).values()].slice(0, 7);
+    const offsetSec = Number.isFinite(options.utcOffsetSeconds) ? options.utcOffsetSeconds : 8 * 3600;
+    const days = [...groupByDay(hours, offsetSec).values()].slice(0, 7);
     const summaries = days.map((dayHours) => {
       const validTemps = dayHours.map((h) => h.temperature).filter((v) => finite(v, -60, 60));
       const validHumidity = dayHours.map((h) => h.humidity).filter((v) => finite(v, 0, 100));
@@ -247,7 +250,7 @@
       const startCandidates = dayHours
         .map((h) => Math.max(h.date.getTime(), now))
         .filter((t) => {
-          const hr = localHour(new Date(t));
+          const hr = localHour(new Date(t), offsetSec);
           return hr >= 7 && hr <= 16;
         });
       if (!startCandidates.length && dayHours.length) {
@@ -265,7 +268,7 @@
 
       return {
         date: dayHours[0].date,
-        dayKey: dayKey(dayHours[0].date),
+        dayKey: dayKey(dayHours[0].date, offsetSec),
         tempMin: validTemps.length ? Math.min(...validTemps) : null,
         tempMax: validTemps.length ? Math.max(...validTemps) : null,
         humidityAvg: validHumidity.length ? Math.round(mean(validHumidity)) : null,
@@ -326,10 +329,10 @@
     return periods.slice(0, limit);
   }
 
-  function groupByDay(hours) {
+  function groupByDay(hours, offsetSec = 8 * 3600) {
     const days = new Map();
     for (const hour of hours) {
-      const key = dayKey(hour.date);
+      const key = dayKey(hour.date, offsetSec);
       if (!days.has(key)) days.set(key, []);
       days.get(key).push(hour);
     }

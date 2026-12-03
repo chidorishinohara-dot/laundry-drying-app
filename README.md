@@ -1,31 +1,32 @@
 # 晒衣助手 · Laundry Drying App
 
-> 一个零构建依赖的移动端轻量 PWA，基于 Open-Meteo 逐小时天气预报与“干燥预算”模型，直接估算有顶棚、通风阳台的**预计干透时间**与**最佳挂出窗口**。
+> 一个零构建依赖的移动端轻量 PWA，基于 **Open-Meteo** 实时天气网格预报与“干燥预算”模型，支持**实时定位 / 城市搜索**，直接估算有顶棚、通风阳台的**预计干透时间**与**最佳挂出窗口**。
 
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square)](#项目结构)
 [![PWA Ready](https://img.shields.io/badge/PWA-installable-0969da?style=flat-square)](#快速开始)
-[![Tests](https://img.shields.io/badge/tests-25%20passing-2ea44f?style=flat-square)](#测试)
+[![Tests](https://img.shields.io/badge/tests-30%20passing-2ea44f?style=flat-square)](#测试)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
 
-**在线预览**：https://chidorishinohara-dot.github.io/laundry-drying-app/ （离线或接口不可达时自动展示内置示例天气，也支持访问 `?demo=1` 直接预览）
+**在线预览**：https://chidorishinohara-dot.github.io/laundry-drying-app/ （默认拉取真实天气；访问 `?demo=1` 或在连接失败后手动点击按钮可查看模拟演示数据）
 
 ---
 
 ## 界面预览
 
 <p align="center">
-  <img src="./assets/preview-mobile.png" alt="首页：干透时长与最佳挂出时段" width="290" />
+  <img src="./assets/preview-mobile.png" alt="首页：位置切换、干透时长与网格来源" width="290" />
   &nbsp;&nbsp;&nbsp;
   <img src="./assets/preview-7day.png" alt="未来 7 天晾晒对比与本周最佳" width="290" />
 </p>
 
 ## 核心特性
 
+- **实时定位与城市切换**：支持浏览器实时 GPS 定位、`Open-Meteo Geocoding` 城市搜索与常用城市一键切换；仅将所选坐标发往 Open-Meteo 匹配最近数值预报网格。
+- **数据来源与网格透明**：首页、实况页与说明页均明确标注数据源、目标坐标、Open-Meteo 返回的最近网格中心坐标与两者距离（km）。**实时拉取失败时只报错并保留已有缓存，绝不静默伪造模拟数据**（模拟数据仅在 `?demo=1` 或用户显式点击「先看模拟演示」时启用，并带醒目横幅提示）。
 - **直接估算干透时间**：按衣物厚度提供三档切换（`薄衣 · T恤` / `日常 · 卫衣牛仔` / `厚件 · 床单毛巾`），直接给出预计耗时区间与预计干透时刻。
 - **洗衣时机对比**：自动对比「现在挂」「近两天最快」「本周最推荐」，阴冷高湿天气直接提示改期或使用烘干机。
 - **24 小时速度条 + 7 天排期**：逐小时以进度条直观呈现干燥速率，7 天视图自动标出「本周最佳」洗衣日。
-- **可选一键阳台校准**：内置三档阳台通风系数（`0.75×` / `1.0×` / `1.3×`），仅保存于本地浏览器，不强迫手动记录。
-- **永不白屏的容错兜底**：依次尝试 Open-Meteo 实时预报 → 同域快照 → 本地缓存 → 内置 7 天示例天气，保证任何网络环境下都能正常打开演示。
+- **可选一键阳台校准**：内置三档阳台通风系数（`0.75×` / `1.0×` / `1.3×`），仅保存于本地浏览器。
 
 ## “干燥预算”模型原理
 
@@ -58,33 +59,25 @@ npx serve .
 python -m http.server 8080
 ```
 
-浏览器打开 `http://localhost:8080`（或 `http://localhost:8080/?demo=1` 查看内置示例数据）。
+浏览器打开 `http://localhost:8080`（默认请求 Open-Meteo 实时数据；如需纯离线界面演示可访问 `http://localhost:8080/?demo=1`）。
 
-### 自定义地点
+### 默认坐标
 
-打开 [`app.js`](./app.js) 修改顶部的 `LOCATION` 即可切换为目标城市的经纬度：
-
-```js
-const LOCATION = Object.freeze({
-  name: "示例位置",
-  latitude: 31.2304,
-  longitude: 121.4737
-});
-```
+打开 [`app.js`](./app.js) 修改 `DEFAULT_LOCATION` 可更换首次访问时的默认坐标；用户在页面内切换定位或城市后会自动保存在本机 `localStorage`。
 
 ## 项目结构
 
 ```text
 .
-├── index.html             # 页面结构与移动端 PWA 元信息
+├── index.html             # 页面结构、位置抽屉与 PWA 元信息
 ├── styles.css             # 清爽晨空浅色高对比度样式
 ├── drying-model.js        # VPD + 干燥预算模型、最优时机与 7 天排序
-├── app.js                 # Open-Meteo 数据层、缓存与内置示例天气兜底
-├── ui.js                  # 衣物档位切换、视图渲染与本地校准
+├── app.js                 # Open-Meteo 天气/地理编码接口与严格真实数据兜底
+├── ui.js                  # 定位切换、网格来源展示、衣物档位与视图渲染
 ├── sw.js                  # Service Worker 离线壳缓存
 ├── manifest.webmanifest   # PWA 安装清单
 ├── tests/
-│   └── drying.test.cjs    # Node 内置测试套件（25 项单测）
+│   └── drying.test.cjs    # Node 内置测试套件（30 项单测）
 ├── .github/
 │   ├── scripts/           # 备用天气快照抓取脚本
 │   └── workflows/         # 手动触发的备用快照刷新工作流
@@ -102,5 +95,5 @@ node --test tests/drying.test.cjs
 
 ## 数据来源与许可
 
-- 天气数据来自 [Open-Meteo Forecast API](https://open-meteo.com/en/docs)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。
+- 天气预报与地理编码来自 [Open-Meteo Forecast & Geocoding API](https://open-meteo.com/en/docs)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。
 - 本项目代码基于 [MIT License](./LICENSE) 开源。
