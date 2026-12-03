@@ -3,3 +3,12 @@ output/
 temp-*/
 .DS_Store
 Thumbs.db
+.env*
+*secret*
+*token*
+*.log
+*.tmp
+*.zip
+node_modules/
+AGENTS.md
+MODEL-RESEARCH.md
