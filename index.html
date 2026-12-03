@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#8c421d">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="晒衣助手">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>晒衣助手</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="stylesheet" href="styles.css?v=19">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="status-panel" aria-live="polite">
+        <div class="topbar">
+          <div>
+            <p class="eyebrow">通风阳台</p>
+            <h1>晒衣助手</h1>
+          </div>
+          <button class="icon-button" id="refreshButton" type="button" aria-label="刷新天气">↻</button>
+        </div>
+
+        <div class="recommendation">
+          <div class="score-ring" id="scoreRing">
+            <span id="scoreValue">--</span>
+          </div>
+          <div>
+            <p class="label">当下晾晒指数 · 通风阳台</p>
+            <h2 id="mainAdvice">正在读取天气</h2>
+            <p id="summaryText">正在核对天气和可晾时段。</p>
+          </div>
+        </div>
+        <div id="conditions" class="conditions"></div>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel">
+          <div class="panel-title">
+            <h3>下一个适合时段</h3>
+            <span id="locationLabel">示例位置</span>
+          </div>
+          <div id="windowList" class="window-list">
+            <p class="muted">正在准备建议。</p>
+          </div>
+        </article>
+
+        <section class="detail-panel" aria-label="天气细节">
+          <div class="tab-list" role="tablist" aria-label="查看内容">
+            <button class="tab active" id="tab-current" type="button" role="tab" aria-selected="true" aria-controls="panel-current" data-view="current">现在</button>
+            <button class="tab" id="tab-hourly" type="button" role="tab" aria-selected="false" aria-controls="panel-hourly" data-view="hourly">24 小时</button>
+            <button class="tab" id="tab-daily" type="button" role="tab" aria-selected="false" aria-controls="panel-daily" data-view="daily">7 天</button>
+            <button class="tab" id="tab-source" type="button" role="tab" aria-selected="false" aria-controls="panel-source" data-view="source">说明</button>
+          </div>
+
+          <article class="panel tab-panel active" id="panel-current" role="tabpanel" aria-labelledby="tab-current" data-panel="current">
+            <div class="panel-title">
+              <h3>当前实况估计</h3>
+              <span id="updatedAt">--</span>
+            </div>
+            <p id="currentText" class="panel-note">正在读取当前天气。</p>
+            <div class="metric-grid">
+              <div class="metric metric-humidity">
+                <span>湿度</span>
+                <strong id="humidityMetric">--</strong>
+              </div>
+              <div class="metric metric-wind">
+                <span>风速</span>
+                <strong id="windMetric">--</strong>
+              </div>
+              <div class="metric metric-rain">
+                <span>降雨</span>
+                <strong id="rainMetric">--</strong>
+              </div>
+              <div class="metric metric-temp">
+                <span>温度</span>
+                <strong id="tempMetric">--</strong>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel tab-panel" id="panel-hourly" role="tabpanel" aria-labelledby="tab-hourly" data-panel="hourly" hidden>
+            <div class="panel-title">
+              <h3>未来 24 小时细节</h3>
+            </div>
+            <div id="hourlyList" class="hourly-list" aria-label="逐小时晾晒指数"></div>
+          </article>
+
+          <article class="panel tab-panel" id="panel-daily" role="tabpanel" aria-labelledby="tab-daily" data-panel="daily" hidden>
+            <div class="panel-title">
+              <h3>未来 7 天</h3>
+            </div>
+            <div id="dailyList" class="daily-list">
+              <p class="muted">正在读取 7 天预报。</p>
+            </div>
+          </article>
+
+          <article class="panel tab-panel" id="panel-source" role="tabpanel" aria-labelledby="tab-source" data-panel="source" hidden>
+            <div class="panel-title">
+              <h3>数据与更新</h3>
+            </div>
+            <div class="source-strip">
+              <span id="sourceText">数据源：Open-Meteo 当前估计 + 7 天小时预报</span>
+              <strong id="confidenceText">数据读取中</strong>
+              <p>场景：有顶棚、通风的阳台，已脱水的日常衣物。用网格温湿度估算空气水汽压差（VPD），作为空气带走水分能力的参考；不假定衣物有直射日光，也不把室外风速当作阳台风速。</p>
+              <p>分数 = 100 × VPD / (1 + VPD)，VPD 以 kPa 计。暂取 0.6 kPa 起推荐，1.2 kPa 起标为较强。这是方便比较时段的经验刻度，不是干透概率，也不是衣物干燥标准。</p>
+              <p>普通雨或降雨概率高只提醒飘雨，不单独排除时段。雷暴、冻雨、降雪、气温 ≤ 0℃、室外风速 ≥ 30 km/h 或阵风 ≥ 40 km/h 时暂缓。这些是保守筛选条件；现场若有雨吹入，请把衣物移到干燥的内侧。</p>
+              <p>网格数据不等于阳台的实际温湿度、风或日照。晾多久还取决于衣物厚度、脱水程度和挂法，未经实测不估计干透时间。</p>
+              <p>打开时获取最新预报；前台每小时刷新，返回页面超过 30 分钟也会刷新。网页关闭时不会在 iPhone 后台定时更新。</p>
+              <p class="source-links"><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo 数据</a> · <a href="https://www.fao.org/4/x0490e/x0490e07.htm" target="_blank" rel="noopener">水汽压差定义</a> · <a href="https://journals.sagepub.com/doi/full/10.1177/1558925019873482" target="_blank" rel="noopener">织物干燥实验</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+            </div>
+          </article>
+        </section>
+      </section>
+    </main>
+
+    <script src="drying-model.js?v=19" defer></script>
+    <script src="app.js?v=19" defer></script>
+    <script src="ui.js?v=19" defer></script>
+  </body>
+</html>

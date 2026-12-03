@@ -1,0 +1,33 @@
+name: Refresh weather fallback
+
+on:
+  # Project archived on 2026-12-03; scheduled refresh disabled.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather-fallback
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch and validate weather fallback
+        run: node .github/scripts/refresh-weather-fallback.mjs weather-fallback.json
+      - name: Commit refreshed fallback
+        run: |
+          if git diff --quiet -- weather-fallback.json; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add weather-fallback.json
+          git commit -m "chore(weather): refresh fallback forecast"
+          git push

@@ -1,0 +1,5 @@
+﻿.playwright-cli/
+output/
+temp-*/
+.DS_Store
+Thumbs.db
